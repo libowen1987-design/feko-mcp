@@ -4,7 +4,7 @@
 
 `v0.2.0` · `Python >= 3.10` · `MCP >= 1.8` · `Altair FEKO 2022.2 Verified`
 
-> 职责边界：`feko-mcp` 负责底层建模脚本生成、环境探测与结构化结果解析；工程审批、物理校核、数值基准与批量作业编排由上层 **FEKO Copilot** 管理。
+> 定位说明：`feko-mcp` 聚焦于 FEKO 脚本生成、环境检查与结果解析，不替代本机 FEKO 授权求解与工程人工复核。
 
 ---
 
@@ -54,7 +54,7 @@ python -m feko_mcp.server
 
 ### MCP 客户端配置示例
 
-以下为可迁移的 MCP stdio 配置示例。将路径替换为本机实际位置，`FEKO_HOME` 指向包含 `bin` 子目录的 FEKO 安装目录；适配不同客户端外层 JSON 或 TOML 格式即可复用同一命令：
+以下为通用 MCP stdio 配置示例。将路径替换为本机实际位置，`FEKO_HOME` 指向包含 `bin` 子目录的 FEKO 安装目录；适配不同客户端外层 JSON 或 TOML 格式即可复用同一命令：
 
 ```json
 {
@@ -116,7 +116,7 @@ python -m feko_mcp.server
 
 ## CAN 线束配方
 
-`generate_can_harness_script` 构建一个面向频域 EMC 教学与对比验证的三节点 CAN 双绞线线束模型（长度单位为 `mm`，参考面为无限大 PEC 地平面）：
+`generate_can_harness_script` 用于生成三节点 CAN 双绞线线束的频域 MTL 仿真模型（默认长度单位为 `mm`，参考面为无限大 PEC 地平面）：
 
 ```text
 节点 A ──── 1000 mm (Trunk_A_J) ──── 连接器 J ──── 1000 mm (Trunk_J_B) ──── 节点 B
@@ -141,7 +141,7 @@ python -m feko_mcp.server
 
 ### 典型运行流程
 
-首次请在**空目录**或使用新 `model_name` 运行（脚本内会检查同名前缀 `.cfx/.pre/.cfm/.fek/.out/.bof` 是否已存在以避免覆盖）。生成器默认只返回 Lua 脚本文本；运行以下指令保存模型并执行 PREFEKO 预处理（传入 `solve=true` 时脚本会继续调用求解器，也可在同目录单独调用 `runfeko` 控制运行预算）：
+首次请在**空目录**或使用新 `model_name` 运行（脚本内会检查同名前缀 `.cfx/.pre/.cfm/.fek/.out/.bof` 是否已存在以避免覆盖）。生成器默认只返回 Lua 脚本文本；运行以下指令保存模型并执行 PREFEKO 预处理（传入 `solve=true` 时脚本会继续调用求解器，也可在同目录单独调用 `runfeko` 灵活控制并行核数与求解参数）：
 
 ```powershell
 cadfeko --non-interactive --run-script can_harness.lua
@@ -153,11 +153,11 @@ runfeko can_harness -np 1 --no-execute-prefeko
 - **原生复核**：建议用独立的 CADFEKO 进程重新打开保存的 `.cfx`，结合生成的 `.pre` 核对 `CS:` 电缆路径、`CI:` 电路连接与 `AK:` 电缆源卡片。
 - **工况适配**：替换至实际工程线束时，须重新核实屏蔽层与回流路径、安装搭铁阻抗、参考地定义、端口极性方向及真实收发器负载。
 - **场路协同**：从 FEKO 向外部电路仿真传递数据时，S 参数与 MTL 电路描述需配合同一参考面下的外场等效激励使用。
-- **线性频域边界**：当前配方证据仅限于**频域线性模型**；CAN 瞬态位流波形、收发器非线性保护特性、协议层误码反馈及最终整车/零部件合规结论均需各自独立验证。
+- **线性频域边界**：当前配方仅适用于**频域线性模型**；CAN 瞬态位流波形、收发器非线性保护特性、协议层误码反馈及最终整车/零部件合规结论均需各自独立验证。
 
 ---
 
-## 测试验证与实机基线
+## 测试与实机验证
 
 ```powershell
 # 1. 离线单元测试与解析/校验回归（无需 FEKO 授权）
@@ -184,12 +184,11 @@ python -m pytest -q tests/test_native.py
 
 ---
 
-## 项目结构与维护入口
+## 项目结构
 
 ```text
 feko-mcp/
 ├── pyproject.toml                 # v0.2.0 包配置与 feko-mcp 命令行入口
-├── AGENTS.md                      # 仓库维护规范与提交前门禁要求
 ├── README.md
 ├── feko_mcp/
 │   ├── server.py                  # FastMCP 服务入口与核心工具注册
@@ -205,8 +204,6 @@ feko-mcp/
     └── test_native.py             # FEKO 原生实机端到端回归
 ```
 
-### 维护提示
+## 版本记录
 
-- 接手开发或修改工具前，请先阅读仓库内的 `AGENTS.md` 并运行 `python -m pytest -q`，确保所有 MCP 客户端指向同一个受 Git 管理的 checkout。
-- `v0.2.0` 在修复端口绑定、网格设置、扫频步长、求解器配置与 `.out` 结果解析的基础上，新增了三节点 CAN 线束配方与复数电压探针导出支持。
-- 工程级审批规则、物理数值基线与多作业编排规范由上层 **FEKO Copilot** 单独维护。
+- **v0.2.0**：修复端口绑定、网格设置、扫频步长、求解器配置与 `.out` 结果解析问题，并新增三节点 CAN 线束配方与复数电压探针导出支持。
