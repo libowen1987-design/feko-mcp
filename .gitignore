@@ -1,0 +1,16 @@
+__pycache__/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.env*
+artifacts/
+jobs/
+*.bof
+*.cfm
+*.cfx
+*.fek
+*.out
+*.str
+*.bak
+*.log
