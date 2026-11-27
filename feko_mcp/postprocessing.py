@@ -41,6 +41,14 @@ class SParameterResult:
 
 
 @dataclass
+class VoltageProbeResult:
+    frequency: float
+    name: str
+    voltage: complex
+    configuration: str | None
+
+
+@dataclass
 class FarFieldResult:
     """Far-field pattern data."""
 
@@ -156,6 +164,7 @@ class ParsedOutput:
     total_runtime_s: float | None = None
     completed: bool = False
     solver_version: str | None = None
+    voltage_probes: list[VoltageProbeResult] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -186,6 +195,10 @@ _SECTION_HEADERS = [
 ]
 
 _CONFIGURATION = re.compile(r"^\s*CONFIGURATION:\s*(\S.*?)\s*$", re.IGNORECASE)
+_VOLTAGE_PROBE = re.compile(
+    rf"^\s*([^|]+?)\s*\|\s*({_NUMBER})\s+({_NUMBER})\s*\|\s*Voltage probe\s*$",
+    re.IGNORECASE,
+)
 
 
 def detect_errors(out_content: str) -> list[str]:
@@ -239,6 +252,7 @@ class ResultParser:
 
         # Parse S-parameters
         result.s_parameters = self._parse_s_parameters(content)
+        result.voltage_probes = self._parse_voltage_probes(content)
 
         # Parse frequencies
         result.frequencies = self._parse_frequencies(content)
@@ -285,6 +299,26 @@ class ResultParser:
                 ))
 
         return results
+
+    def _parse_voltage_probes(self, content: str) -> list[VoltageProbeResult]:
+        """Read complex voltage rows from the FEKO SPICE probe tables."""
+        frequency = None
+        configuration = None
+        probes = []
+        for line in content.splitlines():
+            config_match = _CONFIGURATION.match(line)
+            if config_match:
+                configuration = config_match[1]
+            freq_match = _FREQ.search(line)
+            if freq_match:
+                frequency = float(freq_match[1])
+            match = _VOLTAGE_PROBE.match(line)
+            if match and frequency is not None:
+                probes.append(VoltageProbeResult(
+                    frequency, match[1].strip(), complex(float(match[2]), float(match[3])),
+                    configuration,
+                ))
+        return probes
 
     # ---- Frequencies -----------------------------------------------------
 
@@ -625,6 +659,7 @@ def to_csv(parsed: ParsedOutput, output_dir: str | Path) -> list[Path]:
     written = []
     targets = (
         (["s_parameters.csv"] if parsed.s_parameters else [])
+        + (["voltage_probes.csv"] if parsed.voltage_probes else [])
         + [f"far_field_{i}.csv" for i, ff in enumerate(parsed.far_fields) if ff.theta]
         + [f"near_field_{i}.csv" for i, nf in enumerate(parsed.near_fields) if nf.x]
     )
@@ -648,6 +683,16 @@ def to_csv(parsed: ParsedOutput, output_dir: str | Path) -> list[Path]:
                     sp.magnitude_db, sp.configuration,
                 ])
         written.append(sp_path)
+
+    if parsed.voltage_probes:
+        probe_path = out / "voltage_probes.csv"
+        with probe_path.open("x", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["Frequency[Hz]", "Configuration", "Probe", "V_Re[V]", "V_Im[V]"])
+            for probe in parsed.voltage_probes:
+                writer.writerow([probe.frequency, probe.configuration, probe.name,
+                                 probe.voltage.real, probe.voltage.imag])
+        written.append(probe_path)
 
     # Far fields
     for i, ff in enumerate(parsed.far_fields):

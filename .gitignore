@@ -11,6 +11,7 @@ jobs/
 *.cfx
 *.fek
 *.out
+*.pul
 *.str
 *.bak
 *.log

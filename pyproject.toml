@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "feko-mcp"
-version = "0.1.1"
+version = "0.2.0"
 description = "Local MCP tools for Altair Feko script generation and result parsing"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,6 +18,9 @@ feko-mcp = "feko_mcp.server:main"
 
 [tool.setuptools.packages.find]
 include = ["feko_mcp*"]
+
+[tool.setuptools.package-data]
+feko_mcp = ["recipes/*.lua"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

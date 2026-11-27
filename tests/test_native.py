@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from feko_mcp.server import generate_model_script, generate_pre_file, parse_out_file
+from feko_mcp.server import generate_can_harness_script, generate_model_script, generate_pre_file, parse_out_file
 
 
 def run(bin_dir, directory, program, *args):
@@ -56,3 +56,41 @@ def test_two_port(backend, tmp_path):
         assert {(row["src"], row["load"]) for row in groups} == {(1, 1), (1, 2), (2, 1), (2, 2)}
     assert any(summary["has_complex_fields"] for summary in result["far_fields_summary"])
     assert result["total_runtime_s"] > 0 and result["peak_memory_mb"] > 0
+
+
+@pytest.mark.skipif(os.environ.get("FEKO_MCP_NATIVE") != "1", reason="Requires licensed FEKO")
+@pytest.mark.parametrize("excitation,receiver,source_card", [
+    ("differential", "rc", "AK:"), ("plane_wave", "resistive", "A0:"),
+])
+def test_native_can_harness(excitation, receiver, source_card, tmp_path):
+    bin_dir = Path(os.environ["FEKO_HOME"]) / "bin"
+    script = generate_can_harness_script(
+        model_name="can", excitation=excitation, receiver_model=receiver,
+        frequency_stop_hz=10e6, frequency_points=3,
+    )
+    (tmp_path / "can.lua").write_text(script, encoding="utf-8")
+    run(bin_dir, tmp_path, "cadfeko", "--non-interactive", "--run-script", "can.lua")
+    pre = (tmp_path / "can.pre").read_text(encoding="utf-8")
+    assert sum(line.startswith("CS:") for line in pre.splitlines()) == 3
+    assert sum(line.startswith("CI:") and ".VoltageProbe." in line for line in pre.splitlines()) == 9
+    assert any(line.startswith(source_card) for line in pre.splitlines())
+    (tmp_path / "reopen.lua").write_text(
+        """local app = cf.Application.GetInstance()
+local project = app:Load({"can.cfx"})
+local h = project.Contents.CableHarnesses[1]
+assert(project.Definitions.Cables.Paths.Count == 3)
+assert(h.CableInstances.Count == 3 and h.Connectors.Count == 4)
+for _, cable in ipairs(h.CableInstances:Items()) do
+    for _, signal in ipairs(cable.Signals:Items()) do
+        assert(signal.Source.Label == signal.Label and signal.Destination.Label == signal.Label)
+    end
+end
+local components = h.CableSchematic.Components
+for _, node in ipairs({"A", "B"}) do
+    assert(tonumber(components["Term_" .. node .. "_H"].Resistance) == 60)
+    assert(tonumber(components["Term_" .. node .. "_L"].Resistance) == 60)
+    assert(tonumber(components["Term_" .. node .. "_C"].Capacitance) == 4.7e-9)
+end
+""", encoding="utf-8",
+    )
+    run(bin_dir, tmp_path, "cadfeko", "--non-interactive", "--run-script", "reopen.lua")

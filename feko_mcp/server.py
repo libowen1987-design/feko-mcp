@@ -21,6 +21,7 @@ from . import geometry as geom
 from . import mesh as _mesh
 from . import solution as sol
 from . import postprocessing as post
+from .can_harness import generate_can_harness_script
 from .pre_model import build_pre, numeric
 
 mcp = FastMCP(
@@ -28,6 +29,8 @@ mcp = FastMCP(
     version=__version__,
     description="Altair Feko - Lua/PRE script generation and result parsing",
 )
+
+mcp.tool()(generate_can_harness_script)
 
 
 # ---------------------------------------------------------------------------
@@ -338,6 +341,13 @@ def parse_out_file(file_path: str) -> dict:
         ],
         "s_parameters_total": len(result.s_parameters),
         "s_parameters_truncated": len(result.s_parameters) > 100,
+        "voltage_probes": [
+            {"freq": probe.frequency, "name": probe.name, "configuration": probe.configuration,
+             "re_v": probe.voltage.real, "im_v": probe.voltage.imag}
+            for probe in result.voltage_probes[:100]
+        ],
+        "voltage_probes_total": len(result.voltage_probes),
+        "voltage_probes_truncated": len(result.voltage_probes) > 100,
         "far_fields_summary": [
             {"freq": ff.frequency, "points": len(ff.theta),
              "gain_max_dBi": peak(ff.gain_total_db),
